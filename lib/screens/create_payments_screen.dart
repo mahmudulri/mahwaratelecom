@@ -268,16 +268,14 @@ class _CreatePaymentsScreenState extends State<CreatePaymentsScreen> {
                               child: Container(
                                 height: 48,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF5F6FA),
+                                  color: Color(0xFFF5F6FA),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: Colors.grey.shade200,
                                     width: 0.5,
                                   ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
+                                padding: EdgeInsets.symmetric(horizontal: 12),
                                 child: TextField(
                                   controller:
                                       addPaymentController.amountController,
@@ -289,11 +287,11 @@ class _CreatePaymentsScreenState extends State<CreatePaymentsScreen> {
                                   ],
                                   style: const TextStyle(
                                     fontSize: 13,
+
                                     color: Color(0xFF1A1A2E),
                                   ),
                                   decoration: InputDecoration(
                                     border: InputBorder.none,
-                                    isDense: true,
                                     hintStyle: TextStyle(
                                       color: Colors.grey.shade400,
                                       fontSize: 13,

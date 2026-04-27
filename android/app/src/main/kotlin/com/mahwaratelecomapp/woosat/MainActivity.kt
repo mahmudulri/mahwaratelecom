@@ -1,4 +1,4 @@
-package com.mahwaratelecom.woosat
+package com.mahwaratelecomapp.woosat
 
 import io.flutter.embedding.android.FlutterActivity
 

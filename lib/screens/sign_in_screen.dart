@@ -59,7 +59,7 @@ class _SignInScreenState extends State<SignInScreen> {
     return WillPopScope(
       onWillPop: showExitPopup,
       child: Scaffold(
-        resizeToAvoidBottomInset: false,
+        resizeToAvoidBottomInset: true,
         backgroundColor: const Color(0xFFF5F6FA),
         body: SafeArea(
           child: Center(
@@ -96,7 +96,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 15),
 
                     // ── Header + Language ────────────────────────────────────
                     Row(
@@ -161,7 +161,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 15),
 
                     // ── Username ─────────────────────────────────────────────
                     _buildFieldLabel(languagesController.tr("USERNAME")),
@@ -170,7 +170,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       hinttext: languagesController.tr("USERNAME"),
                       controller: signInController.usernameController,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
 
                     // ── Password ─────────────────────────────────────────────
                     _buildFieldLabel(languagesController.tr("PASSWORD")),
@@ -179,7 +179,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       hinttext: languagesController.tr("PASSWORD"),
                       controller: signInController.passwordController,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
 
                     // ── Forgot password ──────────────────────────────────────
                     Row(
@@ -201,7 +201,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 8),
 
                     // ── Login button ─────────────────────────────────────────
                     Obx(

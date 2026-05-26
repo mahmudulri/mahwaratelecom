@@ -16,8 +16,6 @@ class SignInController extends GetxController {
 
   TextEditingController usernameController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
-  // final CountryListController countryListController =
-  //     Get.put(CountryListController());
 
   RxBool isLoading = false.obs;
   RxBool loginsuccess = false.obs;
@@ -49,11 +47,10 @@ class SignInController extends GetxController {
 
       print("Request Body: $body");
 
-      http.Response response = await http.post(
-        url,
-        body: jsonEncode(body),
-        headers: headers,
-      );
+      http.Response response = await http
+          .post(url, body: jsonEncode(body), headers: headers)
+          .timeout(const Duration(seconds: 15));
+      ;
 
       final results = jsonDecode(response.body);
       // print("Response Status Code: ${response.statusCode}");
@@ -108,6 +105,12 @@ class SignInController extends GetxController {
         _showError(results);
       }
     } catch (e) {
+      Get.snackbar(
+        "Login Failed",
+        "Please check your internet connection and try again.",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
       print("Error during sign in: $e");
     } finally {
       isLoading.value = false;

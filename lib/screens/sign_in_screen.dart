@@ -1,5 +1,6 @@
-import 'dart:io';
+// reference design
 
+import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,9 +16,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../controllers/sign_in_controller.dart';
+
 import '../global_controller/languages_controller.dart';
 import '../widgets/bottomsheet.dart';
 import '../widgets/button.dart';
+import 'sign_up_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -224,7 +227,30 @@ class _SignInScreenState extends State<SignInScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        KText(
+                          text: languagesController.tr("NOT_HAVE_AN_ACCOUNT"),
+                          color: AppColors.fontColor,
+                          fontSize: 12,
+                        ),
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () {
+                            Get.to(() => SignUpScreen());
+                          },
+                          child: KText(
+                            text: languagesController.tr("REGISTER_NOW"),
+                            color: AppColors.primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
 
                     // ── Divider ──────────────────────────────────────────────
                     Row(

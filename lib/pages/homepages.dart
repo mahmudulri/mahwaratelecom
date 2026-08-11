@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:in_app_update/in_app_update.dart';
+import 'package:mahwaratelecom/accounting/accounting_base.dart';
 import 'package:mahwaratelecom/screens/financial_screen.dart';
 import 'package:mahwaratelecom/widgets/custom_text.dart';
 import 'package:mahwaratelecom/widgets/button.dart';
@@ -354,6 +355,19 @@ class _HomepagesState extends State<Homepages> {
                     ),
                     const Spacer(),
                     // Drawer button
+                    SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
+                        Get.to(() => AccountingBaseScreen());
+                      },
+
+                      child: Icon(
+                        Icons.account_balance,
+                        color: AppColors.primaryColor,
+                        size: 22,
+                      ),
+                    ),
+                    SizedBox(width: 8),
                     GestureDetector(
                       onTap: () => CustomFullScreenSheet.show(context),
                       child: Container(

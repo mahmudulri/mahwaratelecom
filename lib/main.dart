@@ -1,4 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart';
@@ -9,16 +11,38 @@ import 'package:mahwaratelecom/global_controller/languages_controller.dart';
 import 'package:mahwaratelecom/global_controller/page_controller.dart';
 import 'package:mahwaratelecom/helpers/network_checker.dart';
 import 'package:mahwaratelecom/routes/routes.dart';
-
+import 'package:mahwaratelecom/services/firebase_notification_service.dart';
+import 'dart:developer';
 import 'controllers/currency_controller.dart';
 import 'controllers/recharge_config_controller.dart';
 import 'global_controller/afghan_recharge_controller.dart';
 import 'global_controller/time_zone_controller.dart';
 
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+
+  log('========== BACKGROUND FCM ==========');
+  log('Title: ${message.notification?.title}');
+  log('Body: ${message.notification?.body}');
+  log('Type: ${message.data['type']}');
+  log('Event: ${message.data['event']}');
+  log('Order ID: ${message.data['order_id']}');
+  log('Status: ${message.data['status']}');
+  log('Reseller ID: ${message.data['reseller_id']}');
+  log('Message: ${message.data['message']}');
+  log('Full Data: ${message.data}');
+  log('====================================');
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
   await GetStorage.init();
+
+  await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
   Get.put(CurrencyController(), permanent: true);
   Get.put(RechargeConfigController(), permanent: true);
   Get.put(AfghanRechargeController(), permanent: true);
@@ -27,6 +51,74 @@ void main() async {
   Get.put(Mypagecontroller(), permanent: true);
   Get.put(FontController(), permanent: true);
   DependencyInjection.init();
+
+  FirebaseNotificationService.instance.configure(
+    refreshOrders: (Map<String, dynamic> data) async {
+      /*
+       * কোনো order status update হবে না।
+       * শুধু Firebase notification data log হবে।
+       */
+      log('========== ORDER NOTIFICATION ==========');
+      log('Type: ${data['type']}');
+      log('Order ID: ${data['order_id']}');
+      log('Status: ${data['status']}');
+      log('Message: ${data['message']}');
+      log('Full Data: $data');
+      log('========================================');
+    },
+
+    refreshGeneralNotifications: (Map<String, dynamic> data) async {
+      /*
+       * কোনো notification API call বা list refresh হবে না।
+       * শুধু notification receive করে log করবে।
+       */
+      log('========== GENERAL NOTIFICATION ==========');
+      log('Title: ${data['title']}');
+      log('Body: ${data['body']}');
+      log('Type: ${data['type']}');
+      log('Event: ${data['event']}');
+      log('Notification ID: ${data['notification_id']}');
+      log('Reseller ID: ${data['reseller_id']}');
+      log('Message: ${data['message']}');
+      log('Full Data: $data');
+      log('==========================================');
+    },
+
+    refreshBalance: (Map<String, dynamic> data) async {
+      /*
+       * Dashboard বা balance history refresh হবে না।
+       */
+      log('========== BALANCE NOTIFICATION ==========');
+      log('Type: ${data['type']}');
+      log('Message: ${data['message']}');
+      log('Full Data: $data');
+      log('==========================================');
+    },
+
+    refreshPayments: (Map<String, dynamic> data) async {
+      /*
+       * Payment history refresh হবে না।
+       */
+      log('========== PAYMENT NOTIFICATION ==========');
+      log('Type: ${data['type']}');
+      log('Message: ${data['message']}');
+      log('Full Data: $data');
+      log('==========================================');
+    },
+
+    refreshHawala: (Map<String, dynamic> data) async {
+      /*
+       * Hawala history refresh হবে না।
+       */
+      log('========== HAWALA NOTIFICATION ==========');
+      log('Type: ${data['type']}');
+      log('Message: ${data['message']}');
+      log('Full Data: $data');
+      log('=========================================');
+    },
+  );
+
+  await FirebaseNotificationService.instance.initialize();
 
   runApp(
     EasyLocalization(

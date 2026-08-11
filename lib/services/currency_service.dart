@@ -10,15 +10,11 @@ import '../utils/api_endpoints.dart';
 class CurrencyApi {
   final box = GetStorage();
   Future<CurrencyModel> fetchcurrency() async {
-    final url =
-        Uri.parse(ApiEndPoints.baseUrl + ApiEndPoints.otherendpoints.currency);
-    print(url);
+    final url = Uri.parse(ApiEndPoints.publicUrl + "currencies");
 
     var response = await http.get(
       url,
-      headers: {
-        'Authorization': 'Bearer ${box.read("userToken")}',
-      },
+      headers: {'Authorization': 'Bearer ${box.read("userToken")}'},
     );
 
     if (response.statusCode == 200) {

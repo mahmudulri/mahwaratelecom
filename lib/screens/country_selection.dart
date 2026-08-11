@@ -10,6 +10,7 @@ import 'package:mahwaratelecom/controllers/dashboard_controller.dart';
 import 'package:mahwaratelecom/controllers/drawer_controller.dart';
 import 'package:mahwaratelecom/controllers/service_controller.dart';
 import 'package:mahwaratelecom/global_controller/languages_controller.dart';
+import 'package:mahwaratelecom/models/country_list_model.dart';
 import 'package:mahwaratelecom/pages/homepages.dart';
 import 'package:mahwaratelecom/widgets/bottomsheet.dart';
 import 'package:mahwaratelecom/widgets/drawer.dart';
@@ -176,128 +177,124 @@ class _InternetPackState extends State<InternetPack> {
                             Expanded(
                               child: GridView.builder(
                                 padding: EdgeInsets.zero,
+                                shrinkWrap: true,
                                 physics: const BouncingScrollPhysics(),
                                 gridDelegate:
                                     const SliverGridDelegateWithFixedCrossAxisCount(
                                       crossAxisCount: 2,
-                                      crossAxisSpacing: 10,
-                                      mainAxisSpacing: 10,
-                                      childAspectRatio: 1.4,
+                                      crossAxisSpacing: 8,
+                                      mainAxisSpacing: 8,
+                                      childAspectRatio: 1.5,
                                     ),
                                 itemCount: countrylistController
                                     .finalCountryList
                                     .length,
                                 itemBuilder: (context, index) {
-                                  final data = countrylistController
+                                  final Country data = countrylistController
                                       .finalCountryList[index];
 
-                                  final cardColor =
-                                      _cardColors[index % _cardColors.length];
-                                  final borderColor =
-                                      _borderColors[index %
-                                          _borderColors.length];
-                                  final textColor =
-                                      _textColors[index % _textColors.length];
-
                                   return GestureDetector(
-                                    onTapDown: (_) =>
-                                        setState(() => _pressedIndex = index),
-                                    onTapUp: (_) {
-                                      setState(() => _pressedIndex = null);
-                                      box.write("country_id", data["id"]);
+                                    onTap: () {
+                                      final Country selectedCountry =
+                                          countrylistController
+                                              .finalCountryList[index];
+
+                                      final bool enableOperatorLookup =
+                                          selectedCountry.enableOperatorLookup;
+
+                                      box.write(
+                                        "country_id",
+                                        selectedCountry.id,
+                                      );
+
                                       box.write(
                                         "countryName",
-                                        data["country_name"],
+                                        selectedCountry.countryName ?? "",
                                       );
-                                      serviceController.reserveDigit.clear();
-                                      bundleController.finalList.clear();
+
                                       box.write(
                                         "maxlength",
-                                        data["phone_number_length"],
+                                        selectedCountry.phoneNumberLength ?? "",
                                       );
+
+                                      // গুরুত্বপূর্ণ: lookup value storage-এও save করছি
+                                      box.write(
+                                        "enable_operator_lookup",
+                                        enableOperatorLookup,
+                                      );
+
                                       box.write("validity_type", "");
                                       box.write("company_id", "");
                                       box.write("search_tag", "");
+
+                                      serviceController.reserveDigit.clear();
+                                      bundleController.resetBundles();
+
+                                      print(
+                                        "Selected country: ${selectedCountry.countryName}",
+                                      );
+                                      print(
+                                        "Selected lookup value: $enableOperatorLookup",
+                                      );
+                                      print(
+                                        "Stored lookup value: ${box.read("enable_operator_lookup")}",
+                                      );
+
                                       mypagecontroller.changePage(
-                                        RechargeScreen(),
+                                        RechargeScreen(
+                                          enableOperatorLookup:
+                                              enableOperatorLookup,
+                                        ),
                                         isMainPage: false,
                                       );
                                     },
-                                    onTapCancel: () =>
-                                        setState(() => _pressedIndex = null),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 150,
-                                      ),
-                                      curve: Curves.easeInOut,
-                                      transform: Matrix4.identity()
-                                        ..scale(
-                                          _pressedIndex == index ? 0.95 : 1.0,
+                                    child: InnerShadow(
+                                      shadows: [
+                                        Shadow(
+                                          color: AppColors.primaryColor
+                                              .withOpacity(0.3),
+                                          blurRadius: 5,
+                                          offset: const Offset(3, 0),
                                         ),
-                                      transformAlignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: cardColor,
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: _pressedIndex == index
-                                              ? textColor.withOpacity(0.5)
-                                              : borderColor,
-                                          width: _pressedIndex == index
-                                              ? 1.5
-                                              : 0.5,
+                                        Shadow(
+                                          color: AppColors.primaryColor
+                                              .withOpacity(0.3),
+                                          blurRadius: 5,
+                                          offset: const Offset(0, -3),
                                         ),
-                                      ),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          // Flag
-                                          AnimatedContainer(
-                                            duration: const Duration(
-                                              milliseconds: 150,
-                                            ),
-                                            width: _pressedIndex == index
-                                                ? 54
-                                                : 50,
-                                            height: _pressedIndex == index
-                                                ? 54
-                                                : 50,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: textColor.withOpacity(
-                                                  0.4,
-                                                ),
-                                                width: 2,
-                                              ),
-                                              image: DecorationImage(
-                                                image: NetworkImage(
-                                                  data["country_flag_image_url"],
-                                                ),
-                                                fit: BoxFit.cover,
-                                              ),
-                                            ),
+                                      ],
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: AppColors.secondaryColor,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
                                           ),
-                                          const SizedBox(height: 10),
-
-                                          // Country name
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                            ),
-                                            child: Text(
-                                              data["country_name"],
-                                              textAlign: TextAlign.center,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: textColor,
-                                                fontSize: screenHeight * 0.016,
-                                                fontWeight: FontWeight.w700,
+                                        ),
+                                        child: Center(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 30,
+                                                backgroundColor: Colors.grey,
+                                                backgroundImage: NetworkImage(
+                                                  data.countryFlagImageUrl ??
+                                                      "",
+                                                ),
                                               ),
-                                            ),
+                                              const SizedBox(height: 10),
+                                              Text(
+                                                data.countryName ?? "",
+                                                style: TextStyle(
+                                                  color: AppColors.primaryColor,
+                                                  fontSize:
+                                                      screenHeight * 0.020,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   );

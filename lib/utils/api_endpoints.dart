@@ -45,5 +45,6 @@ class OtherendPoints {
   final String companies = "companies";
   final String loanbalance = "reseller-balances";
   final String appsetting = "app-setting";
+  final String withdrawrequests = "withdraw-requests";
   final String rechargeconfig = "get-afg-custom-recharge-config";
 }

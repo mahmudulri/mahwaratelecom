@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -24,7 +26,9 @@ import '../widgets/custom_text.dart';
 import 'country_selection.dart';
 
 class RechargeScreen extends StatefulWidget {
-  RechargeScreen({super.key});
+  const RechargeScreen({super.key, required this.enableOperatorLookup});
+
+  final bool enableOperatorLookup;
 
   @override
   State<RechargeScreen> createState() => _RechargeScreenState();
@@ -45,6 +49,12 @@ class _RechargeScreenState extends State<RechargeScreen> {
     ];
   }
 
+  int get _maximumPhoneLength {
+    final dynamic storedLength = box.read("maxlength");
+
+    return int.tryParse(storedLength?.toString() ?? "") ?? 0;
+  }
+
   int selectedIndex = -1;
   int duration_selectedIndex = 0;
 
@@ -52,6 +62,41 @@ class _RechargeScreenState extends State<RechargeScreen> {
 
   String search = "";
   String inputNumber = "";
+
+  bool isOperatorLookupConfirmed = false;
+
+  Timer? _lookupDebounce;
+
+  String? originalCompanyId;
+  String? detectedCompanyId;
+  bool get isOperatorLookupEnabled {
+    final dynamic storedValue = box.read("enable_operator_lookup");
+
+    if (storedValue is bool) {
+      return storedValue;
+    }
+
+    if (storedValue is int) {
+      return storedValue == 1;
+    }
+
+    final String normalizedValue =
+        storedValue?.toString().trim().toLowerCase() ?? "";
+
+    if (normalizedValue == "true" ||
+        normalizedValue == "1" ||
+        normalizedValue == "yes") {
+      return true;
+    }
+
+    if (normalizedValue == "false" ||
+        normalizedValue == "0" ||
+        normalizedValue == "no") {
+      return false;
+    }
+
+    return widget.enableOperatorLookup;
+  }
 
   final box = GetStorage();
 
@@ -66,90 +111,273 @@ class _RechargeScreenState extends State<RechargeScreen> {
   MyDrawerController drawerController = Get.put(MyDrawerController());
 
   Future<void> refresh() async {
-    final int totalPages =
-        bundleController.allbundleslist.value.payload?.pagination.totalPages ??
-        0;
-    final int currentPage = bundleController.initialpage;
-
-    // Prevent loading more pages if we've reached the last page
-    if (currentPage >= totalPages) {
-      print(
-        "End..........................................End.....................",
-      );
+    if (bundleController.isLoading.value ||
+        bundleController.isLookupLoading.value) {
       return;
     }
 
-    // Check if the scroll position is at the bottom
-    if (scrollController.position.pixels ==
-        scrollController.position.maxScrollExtent) {
-      bundleController.initialpage++;
-
-      // Prevent fetching if the next page exceeds total pages
-      if (bundleController.initialpage <= totalPages) {
-        print("Load More...................");
-        bundleController.fetchallbundles();
-      } else {
-        bundleController.initialpage =
-            totalPages; // Reset to the last valid page
-        print("Already on the last page");
-      }
+    if (!scrollController.hasClients) {
+      return;
     }
+
+    final bool reachedBottom =
+        scrollController.position.pixels >=
+        scrollController.position.maxScrollExtent;
+
+    if (!reachedBottom) return;
+
+    if (isOperatorLookupEnabled) {
+      return;
+    }
+
+    final int totalPages =
+        bundleController.allbundleslist.value.payload?.pagination.totalPages ??
+        0;
+
+    if (bundleController.initialpage >= totalPages) {
+      return;
+    }
+
+    bundleController.initialpage++;
+
+    await bundleController.fetchallbundles();
   }
 
   void _onTextChanged() {
     if (!mounted) return;
 
-    setState(() {
-      inputNumber = confirmPinController.numberController.text;
+    final String number = confirmPinController.numberController.text.trim();
 
-      // Print debug information
-      print("Input Number: $inputNumber");
+    final int requiredLength = _maximumPhoneLength;
 
-      if (inputNumber.isEmpty) {
-        box.write("company_id", "");
-        bundleController.initialpage = 1;
-        bundleController.finalList.clear();
-        bundleController.fetchallbundles();
-        // Handle case where text field is cleared
-        print("Text field is empty. Showing all services.");
+    final services =
+        serviceController.allserviceslist.value.data?.services ?? [];
 
-        // Clear the company_id from the box
+    String? matchedOriginalCompanyId;
 
-        // Reset bundleController and fetch all bundles
-      } else if (inputNumber.length == 3 || inputNumber.length == 4) {
-        final services = serviceController.allserviceslist.value.data!.services;
+    // Prefix অনুযায়ী original operator detect
+    for (final service in services) {
+      final companyCodes = service.company?.companycodes ?? [];
 
-        // Print number of services for debugging
-        print("Number of services: ${services.length}");
+      for (final code in companyCodes) {
+        final String reservedDigit =
+            code.reservedDigit?.toString().trim() ?? "";
 
-        bool matchFound = false;
-
-        for (var service in services) {
-          for (var code in service.company!.companycodes!) {
-            // Print reservedDigit for debugging
-            print("Checking reservedDigit: ${code.reservedDigit}");
-
-            if (code.reservedDigit == inputNumber) {
-              box.write("company_id", service.companyId);
-              bundleController.initialpage = 1;
-              bundleController.finalList.clear();
-              setState(() {
-                bundleController.fetchallbundles();
-              });
-
-              print("Matched company_id: ${service.companyId}");
-              matchFound = true;
-              break; // Exit the inner loop
-            }
-          }
-          if (matchFound) break; // Exit the outer loop
+        if (reservedDigit.isEmpty) {
+          continue;
         }
 
-        if (!matchFound) {
-          print("No match found for input number: $inputNumber");
+        final String normalizedNumber = number.startsWith("0")
+            ? number.substring(1)
+            : number;
+
+        final String normalizedReservedDigit = reservedDigit.startsWith("0")
+            ? reservedDigit.substring(1)
+            : reservedDigit;
+
+        final bool prefixMatched =
+            number.startsWith(reservedDigit) ||
+            normalizedNumber.startsWith(normalizedReservedDigit);
+
+        if (prefixMatched) {
+          matchedOriginalCompanyId = service.companyId?.toString();
+
+          break;
         }
       }
+
+      if (matchedOriginalCompanyId != null) {
+        break;
+      }
+    }
+
+    _lookupDebounce?.cancel();
+
+    setState(() {
+      inputNumber = number;
+      originalCompanyId = matchedOriginalCompanyId;
+
+      // নতুন number typing শুরু হলে পুরোনো lookup result reset
+      detectedCompanyId = null;
+      isOperatorLookupConfirmed = false;
     });
+
+    print("Original company id: $originalCompanyId");
+
+    if (!isOperatorLookupEnabled) {
+      _handleNormalNumber(number);
+      return;
+    }
+
+    // Number empty
+    if (number.isEmpty) {
+      setState(() {
+        originalCompanyId = null;
+        detectedCompanyId = null;
+        isOperatorLookupConfirmed = false;
+        selectedIndex = -1;
+      });
+
+      bundleController.initialpage = 1;
+      bundleController.finalList.clear();
+
+      bundleController.fetchallbundles();
+      return;
+    }
+
+    /*
+   * Full number না হওয়া পর্যন্ত lookup API call হবে না।
+   * শুধু prefix অনুযায়ী original operator দেখা যাবে।
+   */
+    if (requiredLength <= 0 || number.length != requiredLength) {
+      print(
+        "Waiting for full number: "
+        "${number.length}/$requiredLength",
+      );
+
+      return;
+    }
+
+    // Full number হলে lookup API call
+    _lookupDebounce = Timer(const Duration(milliseconds: 500), () async {
+      if (!mounted) return;
+
+      final String requestedNumber = confirmPinController.numberController.text
+          .trim();
+
+      if (requestedNumber.length != requiredLength) {
+        return;
+      }
+
+      bundleController.initialpage = 1;
+      bundleController.finalList.clear();
+
+      try {
+        await bundleController.fetchlookupbundles(requestedNumber);
+
+        if (!mounted) return;
+
+        final String latestNumber = confirmPinController.numberController.text
+            .trim();
+
+        // API response আসার আগে number change হলে ignore
+        if (latestNumber != requestedNumber) {
+          return;
+        }
+
+        String? lookupCompanyId;
+
+        if (bundleController.finalList.isNotEmpty) {
+          final firstBundle = bundleController.finalList.first;
+
+          lookupCompanyId = firstBundle.service?.company?.id?.toString();
+        }
+
+        setState(() {
+          detectedCompanyId = lookupCompanyId;
+
+          // API response শেষ হওয়ার পরেই confirmed হবে
+          isOperatorLookupConfirmed = lookupCompanyId != null;
+        });
+
+        final bool isPorted =
+            isOperatorLookupConfirmed &&
+            originalCompanyId != null &&
+            detectedCompanyId != null &&
+            originalCompanyId != detectedCompanyId;
+
+        print("Full number lookup completed");
+
+        print(
+          "Original company id: "
+          "$originalCompanyId",
+        );
+
+        print(
+          "Detected company id: "
+          "$detectedCompanyId",
+        );
+
+        print("Is ported number: $isPorted");
+      } catch (e) {
+        if (!mounted) return;
+
+        setState(() {
+          detectedCompanyId = null;
+          isOperatorLookupConfirmed = false;
+        });
+
+        print("Operator lookup failed: $e");
+      }
+    });
+  }
+
+  void _handleNormalNumber(String number) {
+    _lookupDebounce?.cancel();
+
+    if (number.isEmpty) {
+      box.write("company_id", "");
+
+      selectedIndex = -1;
+
+      bundleController.initialpage = 1;
+      bundleController.finalList.clear();
+
+      bundleController.fetchallbundles();
+
+      return;
+    }
+
+    if (number.length != 3 && number.length != 4) {
+      return;
+    }
+
+    final services =
+        serviceController.allserviceslist.value.data?.services ?? [];
+
+    bool matchFound = false;
+
+    for (final service in services) {
+      final companyCodes = service.company?.companycodes ?? [];
+
+      for (final code in companyCodes) {
+        final String reservedDigit = code.reservedDigit?.toString() ?? "";
+
+        print(
+          "Checking reservedDigit: "
+          "$reservedDigit",
+        );
+
+        if (reservedDigit == number) {
+          box.write("company_id", service.companyId);
+
+          bundleController.initialpage = 1;
+          bundleController.finalList.clear();
+
+          bundleController.fetchallbundles();
+
+          print(
+            "Matched company_id: "
+            "${service.companyId} "
+            "with input: $number",
+          );
+
+          matchFound = true;
+          break;
+        }
+      }
+
+      if (matchFound) {
+        break;
+      }
+    }
+
+    if (!matchFound) {
+      print(
+        "No company matched for input: "
+        "$number",
+      );
+    }
   }
 
   @override
@@ -162,9 +390,14 @@ class _RechargeScreenState extends State<RechargeScreen> {
         statusBarBrightness: Brightness.light, // For iOS
       ),
     );
+
     bundleController.finalList.clear();
     bundleController.initialpage = 1;
+
     serviceController.fetchservices();
+
+    bundleController.resetBundles();
+    box.write("company_id", "");
     bundleController.fetchallbundles();
     confirmPinController.pinController.clear();
     confirmPinController.numberController.clear();
@@ -176,12 +409,13 @@ class _RechargeScreenState extends State<RechargeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       FocusScope.of(context).requestFocus(_focusNode);
     });
-    // Use addPostFrameCallback to ensure this runs after the initial build
+
     WidgetsBinding.instance.addPostFrameCallback((_) {});
   }
 
   @override
   void dispose() {
+    _lookupDebounce?.cancel();
     confirmPinController.numberController.removeListener(_onTextChanged);
 
     super.dispose();
@@ -273,10 +507,12 @@ class _RechargeScreenState extends State<RechargeScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // ── Company selector ────────────────────────────────────────
-                      SizedBox(
-                        height: 52,
+                      Container(
+                        height: 62,
+                        color: Colors.transparent,
+                        width: screenWidth,
                         child: Obx(() {
+                          // Check if the allserviceslist is not null and contains data
                           final services =
                               serviceController
                                   .allserviceslist
@@ -284,102 +520,240 @@ class _RechargeScreenState extends State<RechargeScreen> {
                                   .data
                                   ?.services ??
                               [];
+
+                          final bool isFullNumber =
+                              _maximumPhoneLength > 0 &&
+                              inputNumber.length == _maximumPhoneLength;
+
                           final filteredServices = inputNumber.isEmpty
                               ? services
+                              : isOperatorLookupEnabled
+                              ? services.where((service) {
+                                  final String currentCompanyId =
+                                      service.companyId?.toString() ?? "";
+
+                                  final bool isOriginal =
+                                      originalCompanyId != null &&
+                                      currentCompanyId == originalCompanyId;
+
+                                  final bool isDetected =
+                                      isFullNumber &&
+                                      isOperatorLookupConfirmed &&
+                                      detectedCompanyId != null &&
+                                      currentCompanyId == detectedCompanyId;
+
+                                  return isOriginal || isDetected;
+                                }).toList()
                               : services.where((service) {
                                   return service.company?.companycodes?.any((
                                         code,
                                       ) {
-                                        final reservedDigit =
-                                            code.reservedDigit ?? '';
-                                        return inputNumber.startsWith(
-                                          reservedDigit,
-                                        );
+                                        final String reservedDigit =
+                                            code.reservedDigit?.toString() ??
+                                            "";
+
+                                        return reservedDigit.isNotEmpty &&
+                                            inputNumber.startsWith(
+                                              reservedDigit,
+                                            );
                                       }) ??
                                       false;
                                 }).toList();
 
                           return serviceController.isLoading.value == false
-                              ? ListView.separated(
-                                  shrinkWrap: true,
-                                  scrollDirection: Axis.horizontal,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(width: 8),
-                                  itemCount: filteredServices.length,
-                                  itemBuilder: (context, index) {
-                                    final data = filteredServices[index];
-                                    final isSelected = selectedIndex == index;
+                              ? Center(
+                                  child: ListView.separated(
+                                    shrinkWrap: true,
+                                    separatorBuilder: (context, index) {
+                                      return SizedBox(width: 5);
+                                    },
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: filteredServices.length,
+                                    itemBuilder: (context, index) {
+                                      final data = filteredServices[index];
 
-                                    return GestureDetector(
-                                      onTap: () {
-                                        setState(() {
-                                          bundleController.initialpage = 1;
-                                          bundleController.finalList.clear();
-                                          selectedIndex = index;
-                                          box.write(
-                                            "company_id",
-                                            data.companyId,
-                                          );
-                                          bundleController.fetchallbundles();
-                                        });
-                                      },
-                                      child: AnimatedContainer(
-                                        duration: const Duration(
-                                          milliseconds: 150,
-                                        ),
-                                        width: 52,
-                                        height: 52,
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? AppColors.primaryColor
-                                                    .withOpacity(0.1)
-                                              : const Color(0xFFF5F6FA),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? AppColors.primaryColor
-                                                : Colors.grey.shade200,
-                                            width: isSelected ? 1.5 : 0.5,
-                                          ),
-                                        ),
-                                        padding: const EdgeInsets.all(8),
-                                        child: CachedNetworkImage(
-                                          imageUrl:
-                                              data.company?.companyLogo ?? '',
-                                          placeholder: (_, __) => const Center(
-                                            child: SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 1.5,
-                                                color: Colors.grey,
+                                      final String currentCompanyId =
+                                          data.companyId?.toString() ?? "";
+
+                                      final bool isDetectedOperator =
+                                          isOperatorLookupEnabled &&
+                                          isOperatorLookupConfirmed &&
+                                          inputNumber.length ==
+                                              _maximumPhoneLength &&
+                                          detectedCompanyId != null &&
+                                          currentCompanyId == detectedCompanyId;
+                                      final bool isPorted =
+                                          isOperatorLookupConfirmed &&
+                                          inputNumber.length ==
+                                              _maximumPhoneLength &&
+                                          originalCompanyId != null &&
+                                          detectedCompanyId != null &&
+                                          originalCompanyId !=
+                                              detectedCompanyId;
+
+                                      final bool showPortedBadge =
+                                          isDetectedOperator && isPorted;
+                                      final bool isSelected =
+                                          isOperatorLookupEnabled &&
+                                              isOperatorLookupConfirmed &&
+                                              inputNumber.length ==
+                                                  _maximumPhoneLength
+                                          ? isDetectedOperator
+                                          : selectedIndex == index;
+
+                                      return GestureDetector(
+                                        onTap: () async {
+                                          final bool isFullNumber =
+                                              _maximumPhoneLength > 0 &&
+                                              inputNumber.length ==
+                                                  _maximumPhoneLength;
+
+                                          final bool
+                                          shouldLockOperatorSelection =
+                                              isOperatorLookupEnabled &&
+                                              isFullNumber &&
+                                              isOperatorLookupConfirmed;
+
+                                          if (shouldLockOperatorSelection) {
+                                            return;
+                                          }
+
+                                          setState(() {
+                                            bundleController.initialpage = 1;
+                                            bundleController.finalList.clear();
+
+                                            selectedIndex = index;
+
+                                            box.write(
+                                              "company_id",
+                                              data.companyId,
+                                            );
+                                          });
+
+                                          await bundleController
+                                              .fetchallbundles();
+                                        },
+                                        child: SizedBox(
+                                          width: showPortedBadge ? 67 : 52,
+                                          height: 62,
+                                          child: Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              Positioned(
+                                                left: 1,
+                                                bottom: 1,
+                                                child: Container(
+                                                  height: 50,
+                                                  width: 50,
+                                                  decoration: BoxDecoration(
+                                                    color: isSelected
+                                                        ? const Color(
+                                                            0xffFFFFFF,
+                                                          )
+                                                        : Colors.grey.shade300,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                    border: Border.all(
+                                                      color: showPortedBadge
+                                                          ? Colors.orange
+                                                          : Colors.transparent,
+                                                      width: showPortedBadge
+                                                          ? 1.5
+                                                          : 0,
+                                                    ),
+                                                  ),
+                                                  padding: const EdgeInsets.all(
+                                                    5,
+                                                  ),
+                                                  child: CachedNetworkImage(
+                                                    imageUrl:
+                                                        data
+                                                            .company
+                                                            ?.companyLogo ??
+                                                        "",
+                                                    fit: BoxFit.contain,
+                                                    placeholder: (_, __) {
+                                                      return const Center(
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                              strokeWidth: 1,
+                                                            ),
+                                                      );
+                                                    },
+                                                    errorWidget: (_, __, ___) {
+                                                      return const Icon(
+                                                        Icons.error_outline,
+                                                        size: 20,
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          ),
-                                          errorWidget: (_, __, ___) => Icon(
-                                            Icons.broken_image_outlined,
-                                            size: 18,
-                                            color: Colors.grey.shade400,
+
+                                              if (showPortedBadge)
+                                                Positioned(
+                                                  right: 0,
+                                                  top: 0,
+                                                  child: Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 4,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.orange,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            5,
+                                                          ),
+                                                      border: Border.all(
+                                                        color: Colors.white,
+                                                        width: 1,
+                                                      ),
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: Colors.black
+                                                              .withOpacity(
+                                                                0.12,
+                                                              ),
+                                                          blurRadius: 3,
+                                                          offset: const Offset(
+                                                            0,
+                                                            1,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    child: const Text(
+                                                      "PORTED",
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 7,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        letterSpacing: 0.2,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      );
+                                    },
+                                  ),
                                 )
-                              : const Center(
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.5,
-                                      color: Colors.grey,
-                                    ),
+                              : Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.grey,
+                                    strokeWidth: 1.0,
                                   ),
                                 );
                         }),
                       ),
+
                       const SizedBox(height: 12),
 
                       // ── Duration chips ──────────────────────────────────────────
